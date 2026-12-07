@@ -23,7 +23,8 @@ typedef enum task_system_ev {EV_SYS_ENTER,
 							EV_SYS_NORMAL,
 							EV_SYS_NONE,
 							EV_SYS_ENTREGADO,
-							EV_SYS_MONEDA} task_system_ev_t; //
+							EV_SYS_MONEDA,
+							EV_SYS_CMD} task_system_ev_t; //
 
 /* State of Task System */
 typedef enum task_system_st {ST_SYS_CARGANDO,

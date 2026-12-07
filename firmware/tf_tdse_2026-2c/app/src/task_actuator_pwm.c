@@ -26,6 +26,7 @@
 const task_actuator_pwm_cfg_t task_actuator_pwm_cfg_list[] = {
 		{CANAL_1, TIM_CHANNEL_1, CCR_REPOSO, CCR_ENTREGA},
 		{CANAL_2, TIM_CHANNEL_2, CCR_REPOSO, CCR_ENTREGA},
+		{CANAL_3, TIM_CHANNEL_3, CCR_REPOSO, CCR_ENTREGA},
 
 };
 
@@ -36,8 +37,6 @@ void task_actuator_pwm_statechart(uint32_t index);
 
 /********************** internal data definition *****************************/
 const char *p_task_actuator_pwm 		= "Task Actuator pwm (Actuator Statechart)";
-const char *p_task_actuator_pwm_ 		= "Non-Blocking Code";
-const char *p_task_actuator_pwm__ 		= "(Update by Time Code, period = 1mS)";
 
 /********************** external data declaration ****************************/
 extern TIM_HandleTypeDef htim3;
@@ -56,8 +55,6 @@ void task_actuator_pwm_init(void *parameters)
 	LOGGER_INFO(" ");
 	LOGGER_INFO("  %s is running - Tick [mS] = %lu", GET_NAME(task_actuator_pwm_init), HAL_GetTick());
 	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_pwm), p_task_actuator_pwm);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_pwm), p_task_actuator_pwm_);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_pwm), p_task_actuator_pwm__);
 
 	for (index = 0; ACTUATOR_PWM_DTA_QTY > index; index++)
 	{
@@ -74,13 +71,6 @@ void task_actuator_pwm_init(void *parameters)
 
 		b_event = false;
 		p_task_actuator_pwm_dta->flag = b_event;
-
-		LOGGER_INFO(" ");
-		LOGGER_INFO("   %s = %lu   %s = %lu   %s = %lu   %s = %s",
-					 GET_NAME(index), index,
-					 GET_NAME(state), (uint32_t)state,
-					 GET_NAME(event), (uint32_t)event,
-					 GET_NAME(b_event), (b_event ? "true" : "false"));
 
 		HAL_TIM_PWM_Start(&htim3, p_task_actuator_pwm_cfg->canal);
 		__HAL_TIM_SET_COMPARE(&htim3, p_task_actuator_pwm_cfg->canal, p_task_actuator_pwm_cfg->ccr_reposo);

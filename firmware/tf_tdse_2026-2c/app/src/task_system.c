@@ -5,6 +5,10 @@
 /* Demo includes */
 #include "logger.h"
 #include "dwt.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdbool.h>
 
 /* Application & Tasks includes */
 #include "board.h"
@@ -13,9 +17,14 @@
 
 #include "task_actuator_pwm_interface.h"
 #include "task_actuator_display_interface.h"
+#include "task_comm_attribute.h"
+#include "task_comm_interface.h"
+
 
 #include "task_system_attribute.h"
 #include "task_system_interface.h"
+
+
 #include "task_system.h"
 
 #include "task_sensor_adc_interface.h"
@@ -23,13 +32,11 @@
 #include "task_actuator_memoria_interface.h"
 
 /********************** macros and definitions *******************************/
-// DUMMYS PARA PROBAR
+// DEFAULTS
 #define PRECIO1 50000
 #define PRECIO2 100000
 #define PRECIO3 150000
-#define STOCK1 1
-#define STOCK2 5
-#define STOCK3 10
+
 
 // ************************************************
 
@@ -41,7 +48,7 @@
 
 #define DEL_SELECCION 30000ul
 #define DEL_ENTREGANDO 15000ul
-#define DEL_SIN_STOCK_FALTA_CREDITO 10000ul
+#define DEL_SIN_STOCK_FALTA_CREDITO 5000ul
 #define VAL_MONEDA 50000 // Centavos-> 500 pe
 #define SALTO_PRECIO 50000 // Centavos
 #define TOPE_PRECIO 1000000
@@ -74,6 +81,8 @@ void task_system_set_mode(task_system_mode_t);
 void armar_valores(task_system_dta_t*, display_valores_t*);
 static void armar_config(task_system_dta_t *p, cfg_memoria_t *c);
 static void persistir_config(task_system_dta_t *p);
+static void atender_comando(task_system_dta_t *p, bool permitir_modificar);
+static bool es_comando(const char *s);
 
 /********************** internal data definition *****************************/
 const char *p_task_system 		= "Task System (System Statechart)";
@@ -124,9 +133,9 @@ void task_system_init(void *parameters)
 	}
 
 	/* Valores por defecto*/
-	p_task_system_dta->canales[0].precio_cv = PRECIO1;  p_task_system_dta->canales[0].stock = STOCK1;
-	p_task_system_dta->canales[1].precio_cv = PRECIO2;  p_task_system_dta->canales[1].stock = STOCK2;
-	p_task_system_dta->canales[2].precio_cv = PRECIO3;  p_task_system_dta->canales[2].stock = STOCK3;
+	p_task_system_dta->canales[0].precio_cv = PRECIO1;  p_task_system_dta->canales[0].stock = 0;
+	p_task_system_dta->canales[1].precio_cv = PRECIO2;  p_task_system_dta->canales[1].stock = 0;
+	p_task_system_dta->canales[2].precio_cv = PRECIO3;  p_task_system_dta->canales[2].stock = 0;
 	p_task_system_dta->credito   = 0;
 	p_task_system_dta->seleccion = 0;
 	p_task_system_dta->recaudado = 0;
@@ -199,6 +208,12 @@ void task_system_normal_statechart(void)
 	    }
 	}
 
+	if (p_task_system_dta->flag && p_task_system_dta->event == EV_SYS_CMD)
+	{
+
+		atender_comando(p_task_system_dta, false);
+
+	}
 
 
 	switch (p_task_system_dta->state)
@@ -258,8 +273,8 @@ void task_system_normal_statechart(void)
 					set_display(PANTALLA_ENTREGANDO, v);
 					p_task_system_dta->state = ST_SYS_ENTREGANDO;
 					put_event_task_actuator_pwm(EV_PWM_ON, (task_actuator_pwm_id_t)p_task_system_dta->seleccion);
-					put_event_task_actuator_gpio(EV_BLINK, LED_STATUS);
-					put_event_task_actuator_gpio(EV_BLINK, BUZZER);
+					put_event_task_actuator_gpio(EV_BLINK_RAPIDO, LED_STATUS);
+					put_event_task_actuator_gpio(EV_BLINK_RAPIDO, BUZZER);
 					p_task_system_dta->tick = DEL_ENTREGANDO;
 				} else {
 					p_task_system_dta->state = ST_SYS_SIN_STOCK_FALTA_CREDITO;
@@ -283,6 +298,10 @@ void task_system_normal_statechart(void)
 				p_task_system_dta->recaudado = p_task_system_dta->recaudado + p_task_system_dta->canales[p_task_system_dta->seleccion].precio_cv;
 				/* Venta hecha: grabo en EEPROM */
 				persistir_config(p_task_system_dta);
+				char msg[COMM_LINEA_MAX];
+				snprintf(msg, sizeof msg, "VENTAS,%lu,%lu\n",
+					(unsigned long)p_task_system_dta->q_ventas, (unsigned long)(p_task_system_dta->recaudado / 100));
+				enviar(msg);
 				entrar_normal(p_task_system_dta, ST_SYS_ESPERA);
 			}
 			break;
@@ -320,6 +339,11 @@ void task_system_falla_statechart(void)
 	{
 		p_task_system_dta->flag = true;
 		p_task_system_dta->event = get_event_task_system();
+	}
+
+	if (p_task_system_dta->flag && p_task_system_dta->event == EV_SYS_CMD)
+	{
+		atender_comando(p_task_system_dta, false);
 	}
 
 	switch (p_task_system_dta->state)
@@ -368,6 +392,11 @@ void task_system_setup_statechart(void)
 		entrar_normal(p_task_system_dta, ST_SYS_ESPERA);
 	}
 
+	if (p_task_system_dta->flag && p_task_system_dta->event == EV_SYS_CMD)
+	{
+		atender_comando(p_task_system_dta, p_task_system_dta->state == ST_SYS_MAIN);
+	}
+
 
 	switch (p_task_system_dta->state)
 	{
@@ -386,20 +415,20 @@ void task_system_setup_statechart(void)
 		case ST_SYS_MENU1:
 
 			if ( p_task_system_dta->event == EV_SYS_ENTER && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->state = ST_SYS_MENU2;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MENU2, v);
 
 			} else
 			if ( p_task_system_dta->event == EV_SYS_NEXT && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->seleccion = (p_task_system_dta->seleccion+1) % Q_CANALES;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MENU1, v);
 
 			} else
 			if ( p_task_system_dta->event == EV_SYS_ESC && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->state = ST_SYS_MAIN;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MAIN, v);
 
 			}
@@ -409,19 +438,19 @@ void task_system_setup_statechart(void)
 
 		case ST_SYS_MENU2:
 			if ( p_task_system_dta->event == EV_SYS_ENTER && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->state = ST_SYS_MENU3;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MENU3, v);
 			} else
 			if ( p_task_system_dta->event == EV_SYS_NEXT && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->parametro = (p_task_system_dta->parametro + 1) % PARAM_QTY;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MENU2, v);
 
 			} else
 			if ( p_task_system_dta->event == EV_SYS_ESC && p_task_system_dta->flag == true ){
-				armar_valores(p_task_system_dta, &v);
 				p_task_system_dta->state = ST_SYS_MENU1;
+				armar_valores(p_task_system_dta, &v);
 				set_display(PANTALLA_SETUP_MENU1, v);
 
 			}
@@ -455,6 +484,73 @@ void task_system_setup_statechart(void)
 			break;
 	}
 	p_task_system_dta->flag = false;
+}
+
+static bool es_comando(const char *s)
+{
+	return strncmp(s, "STOCK", 5) == 0 || strncmp(s, "PRECIO", 6) == 0 || strncmp(s, "VENTAS", 6) == 0;
+}
+
+/* Protocolo BLE (coma, línea terminada en \n):
+ *   STOCK?        -> STOCK,s1,s2,s3
+ *   PRECIO?       -> PRECIO,p1,p2,p3      (pesos enteros)
+ *   VENTAS?       -> VENTAS,q,recaudado   (pesos enteros)
+ *   STOCK,n,v     -> OK | ERR             (v = stock absoluto)
+ *   PRECIO,n,v    -> OK | ERR             (v en pesos)
+ *   otra cosa     -> SILENCIO
+ *   modificación fuera de SET_UP/MAIN -> BUSY
+ *
+ */
+static void atender_comando(task_system_dta_t *p, bool permitir_modificar)
+{
+	char cmd[COMM_LINEA_MAX];
+	char resp[COMM_LINEA_MAX];
+	int n, v;
+
+	if (!get_comando(cmd, sizeof cmd)) return;
+
+	if (strcmp(cmd, "STOCK?") == 0) {
+		snprintf(resp, sizeof resp, "STOCK,%lu,%lu,%lu\n",
+			(unsigned long)p->canales[0].stock, (unsigned long)p->canales[1].stock, (unsigned long)p->canales[2].stock);
+	}
+	else if (strcmp(cmd, "PRECIO?") == 0) {
+		snprintf(resp, sizeof resp, "PRECIO,%lu,%lu,%lu\n",
+			(unsigned long)(p->canales[0].precio_cv / 100), (unsigned long)(p->canales[1].precio_cv / 100), (unsigned long)(p->canales[2].precio_cv / 100));
+	}
+	else if (strcmp(cmd, "VENTAS?") == 0) {
+		snprintf(resp, sizeof resp, "VENTAS,%lu,%lu\n",
+			(unsigned long)p->q_ventas, (unsigned long)(p->recaudado / 100));
+	}
+	else if (sscanf(cmd, "STOCK,%d,%d", &n, &v) == 2 && n >= 1 && n <= Q_CANALES && v >= 0 && v <= MAX_STOCK) {
+		if (!permitir_modificar)
+		{
+			strcpy(resp, "BUSY\n");
+		} else {
+			p->canales[n - 1].stock = v;
+			persistir_config(p);
+			strcpy(resp, "OK\n");
+		}
+	}
+	else if (sscanf(cmd, "PRECIO,%d,%d", &n, &v) == 2 && n >= 1 && n <= Q_CANALES && v > 0 && (uint32_t)v * 100 <= TOPE_PRECIO) {
+		if (!permitir_modificar)
+		{
+			strcpy(resp, "BUSY\n");
+		} else {
+			p->canales[n - 1].precio_cv = (uint32_t)v * 100;
+			persistir_config(p);
+			strcpy(resp, "OK\n");
+		}
+
+	}
+	else if (es_comando(cmd)) {
+			strcpy(resp, "ERR\n");     /* comando conocido pero mal formado o fuera de rango */
+		}
+		else {
+			return;                    /* línea desconocida (ERROR, TX=, basura): silencio */
+		}
+
+
+	enviar(resp);
 }
 
 /* dta → cfg (espejo de la copia que se hace en CARGANDO) */
@@ -505,7 +601,7 @@ void entrar_falla( task_system_dta_t* p_task_system_dta, task_system_st_t task_s
 	display_valores_t v;
 
 	put_event_task_actuator_gpio(EV_OFF,  LED_STATUS);
-	put_event_task_actuator_gpio(EV_BLINK, BUZZER);
+	put_event_task_actuator_gpio(EV_BLINK_LENTO, BUZZER);
 	put_event_task_actuator_pwm(EV_PWM_OFF, (task_actuator_pwm_id_t)p_task_system_dta->seleccion);
 	p_task_system_dta->state = task_system_st;
 	task_system_set_mode(FALLA);

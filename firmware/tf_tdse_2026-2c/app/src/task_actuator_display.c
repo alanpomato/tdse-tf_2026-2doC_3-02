@@ -1,4 +1,3 @@
-
 /********************** inclusions *******************************************/
 /* Project includes */
 #include "main.h"
@@ -30,8 +29,6 @@ void task_actuator_display_statechart(void);
 
 /********************** internal data definition *****************************/
 const char *p_task_actuator_display		= "Task Display (Display Statechart)";
-const char *p_task_actuator_display_		= "Non-Blocking Code";
-const char *p_task_actuator_display__	= "(Update by Time Code, period = 1mS)";
 
 /********************** external data declaration ****************************/
 
@@ -42,13 +39,12 @@ void task_actuator_display_init(void *parameters)
 	task_actuator_display_st_t	state;
 	task_actuator_display_ev_t	event;
 	bool b_event;
+	uint32_t r;
 
 	/* Print out: Task Initialized */
 	LOGGER_INFO(" ");
 	LOGGER_INFO("  %s is running - Tick [mS] = %lu", GET_NAME(task_actuator_display_init), HAL_GetTick());
 	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_display), p_task_actuator_display);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_display), p_task_actuator_display_);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator_display), p_task_actuator_display__);
 
 	/* Update Task Display Data Pointer */
 	p_task_actuator_display_dta = &task_actuator_display_dta;
@@ -63,23 +59,24 @@ void task_actuator_display_init(void *parameters)
 	b_event = false;
 	p_task_actuator_display_dta->flag = b_event;
 
-	LOGGER_INFO(" ");
-	LOGGER_INFO("   %s = %lu   %s = %lu   %s = %s",
-				GET_NAME(state), (uint32_t)state,
-				GET_NAME(event), (uint32_t)event,
-				GET_NAME(b_event), (b_event ? "true" : "false"));
+	/* ddram: todas las filas en blanco (espacios + '\0') */
+	for (r = 0; ROWS > r; r++)
+	{
+		memset(p_task_actuator_display_dta->ddram[r], ' ', COLUMNS);
+		p_task_actuator_display_dta->ddram[r][COLUMNS] = '\0';
+	}
+
+
 
 	/* Init & Print out: LCD Display */
-
 	displayInit( DISPLAY_CONNECTION_GPIO_4BITS );
-	displayCharPositionWrite(0, 0);
 
-    p_task_actuator_display_dta->row = 0;
-	displayStringWrite(p_task_actuator_display_dta->ddram[p_task_actuator_display_dta->row]);
-
-    displayCharPositionWrite(0, 1);
-	p_task_actuator_display_dta->row = 1;
-	displayStringWrite(p_task_actuator_display_dta->ddram[p_task_actuator_display_dta->row]);
+	for (r = 0; ROWS > r; r++)
+	{
+		displayCharPositionWrite(0, r);
+		p_task_actuator_display_dta->row = r;
+		displayStringWrite(p_task_actuator_display_dta->ddram[r]);
+	}
 }
 
 void task_actuator_display_update(void *parameters)
@@ -127,7 +124,7 @@ void task_actuator_display_statechart(void)
 					displayDataWrite(p_task_actuator_display_dta->character);
 				}
 				else
-					{
+				{
 					p_task_actuator_display_dta->row++;
 					if (ROWS > p_task_actuator_display_dta->row)
 					{
@@ -136,8 +133,8 @@ void task_actuator_display_statechart(void)
 					}
 					else
 						p_task_actuator_display_dta->state = ST_DSP_IDLE;
-					}
 				}
+			}
 
 			break;
 
@@ -152,9 +149,6 @@ void task_actuator_display_statechart(void)
 	}
 }
 
-
-
-
 static void task_actuator_display_pad_line(char *line)
 {
 	size_t len = strlen(line);
@@ -167,8 +161,11 @@ static void task_actuator_display_pad_line(char *line)
 
 void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 {
-	char line0[COLUMNS + 1];
-	char line1[COLUMNS + 1];
+	/* Las 4 arrancan vacías: lo que una pantalla no escriba queda en blanco */
+	char line0[COLUMNS + 1] = "";
+	char line1[COLUMNS + 1] = "";
+	char line2[COLUMNS + 1] = "";
+	char line3[COLUMNS + 1] = "";
 
 	switch (p_dta->pantalla)
 	{
@@ -177,6 +174,8 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 			snprintf(line1, sizeof(line1), "Credito $%4lu,%02lu",
 			         (unsigned long)(p_dta->valores.credito_cv / 100),
 			         (unsigned long)(p_dta->valores.credito_cv % 100));
+			snprintf(line2, sizeof(line2), "Inserte monedas");
+			snprintf(line3, sizeof(line3), "NEXT: ver canales");
 			break;
 
 		case PANTALLA_SELECCION:
@@ -187,12 +186,19 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 			snprintf(line1, sizeof(line1), "Credito $%4lu,%02lu",
 			         (unsigned long)(p_dta->valores.credito_cv / 100),
 			         (unsigned long)(p_dta->valores.credito_cv % 100));
+			snprintf(line2, sizeof(line2), "Stock: %2lu unid.",
+			         (unsigned long)(p_dta->valores.stock));
+			snprintf(line3, sizeof(line3), "ENTER:ok  NEXT:sig.");
 			break;
 
 		case PANTALLA_ENTREGANDO:
 			snprintf(line0, sizeof(line0), "Entregando...");
 			snprintf(line1, sizeof(line1), "Retire Canal %u",
 			         (unsigned)(p_dta->valores.seleccion + 1));
+			snprintf(line2, sizeof(line2), "Credito $%4lu,%02lu",
+			         (unsigned long)(p_dta->valores.credito_cv / 100),
+			         (unsigned long)(p_dta->valores.credito_cv % 100));
+			snprintf(line3, sizeof(line3), "Espere por favor");
 			break;
 
 		case PANTALLA_SIN_STOCK_SIN_CREDITO:
@@ -201,6 +207,8 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 				snprintf(line0, sizeof(line0), "Sin Stock");
 				snprintf(line1, sizeof(line1), "Canal %u vacio",
 				         (unsigned)(p_dta->valores.seleccion + 1));
+				snprintf(line2, sizeof(line2), "Elija otro canal");
+				snprintf(line3, sizeof(line3), "Volviendo al menu...");
 			}
 			else
 			{
@@ -211,24 +219,32 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 				snprintf(line1, sizeof(line1), "Faltan  $%4lu,%02lu",
 				         (unsigned long)(falta_cv / 100),
 				         (unsigned long)(falta_cv % 100));
+				snprintf(line2, sizeof(line2), "Inserte monedas");
+				snprintf(line3, sizeof(line3), "Volviendo al menu...");
 			}
 			break;
 
 		case PANTALLA_FALLA_TEMPERATURA:
 			snprintf(line0, sizeof(line0), "FALLA Temperatura");
-			snprintf(line1, sizeof(line1), "%u grados",
-					(unsigned long)(p_dta->valores.temperatura));
+			snprintf(line1, sizeof(line1), "%lu grados",
+			         (unsigned long)(p_dta->valores.temperatura));
+			snprintf(line2, sizeof(line2), "Maquina detenida");
+			snprintf(line3, sizeof(line3), "Espere enfriamiento");
 			break;
 
 		case PANTALLA_FALLA_ATASCO:
 			snprintf(line0, sizeof(line0), "FALLA Atasco C%u",
 			         (unsigned)(p_dta->valores.seleccion + 1));
-			snprintf(line1, sizeof(line1), "Presione ESC");
+			snprintf(line1, sizeof(line1), "Motor detenido");
+			snprintf(line2, sizeof(line2), "Retire obstruccion");
+			snprintf(line3, sizeof(line3), "ESC: continuar");
 			break;
 
 		case PANTALLA_SETUP_MAIN:
 			snprintf(line0, sizeof(line0), "MODO SETUP");
 			snprintf(line1, sizeof(line1), "ENTER: Config.");
+			snprintf(line2, sizeof(line2), "ESC: salir");
+			snprintf(line3, sizeof(line3), "Llave para operar");
 			break;
 
 		case PANTALLA_SETUP_MENU1:
@@ -237,6 +253,8 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 			snprintf(line1, sizeof(line1), "$%4lu  Stock:%2lu",
 			         (unsigned long)(p_dta->valores.precio_cv / 100),
 			         (unsigned long)(p_dta->valores.stock));
+			snprintf(line2, sizeof(line2), "ENTER: editar canal");
+			snprintf(line3, sizeof(line3), "NEXT:sig.  ESC:atras");
 			break;
 
 		case PANTALLA_SETUP_MENU2:
@@ -247,12 +265,18 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 				snprintf(line1, sizeof(line1), ">Precio $%4lu,%02lu",
 				         (unsigned long)(p_dta->valores.precio_cv / 100),
 				         (unsigned long)(p_dta->valores.precio_cv % 100));
+				snprintf(line2, sizeof(line2), " Stock: %2lu unid.",
+				         (unsigned long)(p_dta->valores.stock));
 			}
 			else
 			{
-				snprintf(line1, sizeof(line1), ">Stock: %2lu unid.",
+				snprintf(line1, sizeof(line1), " Precio $%4lu,%02lu",
+				         (unsigned long)(p_dta->valores.precio_cv / 100),
+				         (unsigned long)(p_dta->valores.precio_cv % 100));
+				snprintf(line2, sizeof(line2), ">Stock: %2lu unid.",
 				         (unsigned long)(p_dta->valores.stock));
 			}
+			snprintf(line3, sizeof(line3), "ENTER:edit ESC:atras");
 			break;
 
 		case PANTALLA_SETUP_MENU3:
@@ -271,12 +295,15 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 				snprintf(line1, sizeof(line1), "Stock:  %2lu / 10",
 				         (unsigned long)(p_dta->valores.stock));
 			}
+			snprintf(line2, sizeof(line2), "NEXT: +   ENTER: ok");
+			snprintf(line3, sizeof(line3), "ESC: cancelar");
 			break;
 
 		case PANTALLA_CARGANDO:
 			snprintf(line0, sizeof(line0), "Cargando datos...");
-			snprintf(line1, sizeof(line1), "POr favor espere");
-		break;
+			snprintf(line1, sizeof(line1), "Por favor espere");
+			snprintf(line3, sizeof(line3), "Leyendo memoria");
+			break;
 
 		default:
 			return;
@@ -284,10 +311,13 @@ void task_actuator_display_setup(task_actuator_display_dta_t *p_dta)
 
 	task_actuator_display_pad_line(line0);
 	task_actuator_display_pad_line(line1);
+	task_actuator_display_pad_line(line2);
+	task_actuator_display_pad_line(line3);
 
 	put_event_task_actuator_display(0, 0, line0);
 	put_event_task_actuator_display(0, 1, line1);
+	put_event_task_actuator_display(0, 2, line2);
+	put_event_task_actuator_display(0, 3, line3);
 }
-
 
 /********************** end of file ******************************************/
