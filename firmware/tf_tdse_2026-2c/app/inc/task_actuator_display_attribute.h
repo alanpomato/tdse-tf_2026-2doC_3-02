@@ -14,8 +14,8 @@ extern "C" {
 
 /********************** typedef **********************************************/
 /* Display Data RAM */
-#define ROWS 	2
-#define COLUMNS 16
+#define ROWS 	4
+#define COLUMNS 20
 
 /* Events to excite Task Display */
 typedef enum task_actuator_display_ev {EV_DSP_IDLE,

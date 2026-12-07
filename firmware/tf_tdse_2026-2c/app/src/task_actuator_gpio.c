@@ -19,15 +19,18 @@
 #define DEL_MED		25ul
 #define DEL_MAX		50ul
 #define DEL_LED		50ul
-#define DEL_BUZZER	1ul
+#define DEL_BUZZER_RAPIDO	150ul
+#define DEL_BUZZER_LENTO	500ul
+#define DEL_LED_RAPIDO		500ul
+#define	DEL_LED_LENTO		100ul
 
 #define ACTUATOR_GPIO_CFG_QTY	(sizeof(task_actuator_gpio_cfg_list)/sizeof(task_actuator_gpio_cfg_t))
 #define ACTUATOR_GPIO_DTA_QTY	ACTUATOR_GPIO_CFG_QTY
 
 /********************** internal data declaration ****************************/
 const task_actuator_gpio_cfg_t task_actuator_gpio_cfg_list[] = {
-		{LED_STATUS, LED_STATUS_PORT, LED_STATUS_PIN, LED_STATUS_ON, LED_STATUS_OFF, DEL_LED},
-		{BUZZER, BUZZER_PORT, BUZZER_PIN, BUZZER_ON, BUZZER_OFF, DEL_BUZZER}
+		{LED_STATUS, LED_STATUS_PORT, LED_STATUS_PIN, LED_STATUS_ON, LED_STATUS_OFF, DEL_LED_RAPIDO, DEL_LED_LENTO},
+		{BUZZER, BUZZER_PORT, BUZZER_PIN, BUZZER_ON, BUZZER_OFF, DEL_BUZZER_RAPIDO, DEL_BUZZER_LENTO}
 };
 
 task_actuator_gpio_dta_t task_actuator_gpio_dta_list[ACTUATOR_GPIO_DTA_QTY];
@@ -37,8 +40,6 @@ void task_actuator_gpio_statechart(uint32_t index);
 
 /********************** internal data definition *****************************/
 const char *p_task_actuator 		= "Task Actuator Gpio (Actuator Statechart)";
-const char *p_task_actuator_ 		= "Non-Blocking Code";
-const char *p_task_actuator__ 		= "(Update by Time Code, period = 1mS)";
 
 /********************** external data declaration ****************************/
 
@@ -57,8 +58,6 @@ void task_actuator_gpio_init(void *parameters)
 	LOGGER_INFO(" ");
 	LOGGER_INFO("  %s is running - Tick [mS] = %lu", GET_NAME(task_actuator_init), HAL_GetTick());
 	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator_);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator__);
 
 	for (index = 0; ACTUATOR_GPIO_DTA_QTY > index; index++)
 	{
@@ -75,13 +74,6 @@ void task_actuator_gpio_init(void *parameters)
 
 		b_event = false;
 		p_task_actuator_gpio_dta->flag = b_event;
-
-		LOGGER_INFO(" ");
-		LOGGER_INFO("   %s = %lu   %s = %lu   %s = %lu   %s = %s",
-					 GET_NAME(index), index,
-					 GET_NAME(state), (uint32_t)state,
-					 GET_NAME(event), (uint32_t)event,
-					 GET_NAME(b_event), (b_event ? "true" : "false"));
 
 		HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->off);
 	}
@@ -118,14 +110,22 @@ void task_actuator_gpio_statechart(uint32_t index)
 				p_task_actuator_gpio_dta->state = ST_ON;
 			}
 
-			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK == p_task_actuator_gpio_dta->event))
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_RAPIDO == p_task_actuator_gpio_dta->event))
 			{
 				p_task_actuator_gpio_dta->flag = false;
-				p_task_actuator_gpio_dta->tick  = p_task_actuator_gpio_cfg->tick_max;
-				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->on);
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_rapido;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
+				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->off);
 				p_task_actuator_gpio_dta->state = ST_BLINK;
 			}
-
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_LENTO == p_task_actuator_gpio_dta->event))
+			{
+				p_task_actuator_gpio_dta->flag = false;
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_lento;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
+				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->off);
+				p_task_actuator_gpio_dta->state = ST_BLINK;
+			}
 			break;
 
 		case ST_ON:
@@ -133,17 +133,27 @@ void task_actuator_gpio_statechart(uint32_t index)
 			if ((true == p_task_actuator_gpio_dta->flag) && (EV_OFF == p_task_actuator_gpio_dta->event))
 			{
 				p_task_actuator_gpio_dta->flag = false;
-				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->off);
+				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->on);
 				p_task_actuator_gpio_dta->state = ST_OFF;
 			}
 
-			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK == p_task_actuator_gpio_dta->event))
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_RAPIDO == p_task_actuator_gpio_dta->event))
 			{
 				p_task_actuator_gpio_dta->flag = false;
-				p_task_actuator_gpio_dta->tick  = p_task_actuator_gpio_cfg->tick_max;
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_rapido;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
+				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->on);
+				p_task_actuator_gpio_dta->state = ST_BLINK;
+			}
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_LENTO == p_task_actuator_gpio_dta->event))
+			{
+				p_task_actuator_gpio_dta->flag = false;
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_lento;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
 				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->off);
 				p_task_actuator_gpio_dta->state = ST_BLINK;
 			}
+
 
 			break;
 
@@ -161,9 +171,22 @@ void task_actuator_gpio_statechart(uint32_t index)
 				HAL_GPIO_WritePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin, p_task_actuator_gpio_cfg->on);
 				p_task_actuator_gpio_dta->state = ST_ON;
 			}
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_LENTO == p_task_actuator_gpio_dta->event))
+			{
+				p_task_actuator_gpio_dta->flag = false;
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_lento;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
+			}
+
+			if ((true == p_task_actuator_gpio_dta->flag) && (EV_BLINK_RAPIDO == p_task_actuator_gpio_dta->event))
+			{
+				p_task_actuator_gpio_dta->flag = false;
+				p_task_actuator_gpio_dta->tick_max = p_task_actuator_gpio_cfg->tick_rapido;
+				p_task_actuator_gpio_dta->tick     = p_task_actuator_gpio_dta->tick_max;
+			}
 			if (p_task_actuator_gpio_dta->tick == 0)
 			{
-				p_task_actuator_gpio_dta->tick  = p_task_actuator_gpio_cfg->tick_max;
+				p_task_actuator_gpio_dta->tick = p_task_actuator_gpio_dta->tick_max;
 				HAL_GPIO_TogglePin(p_task_actuator_gpio_cfg->gpio_port, p_task_actuator_gpio_cfg->pin);
 			}
 

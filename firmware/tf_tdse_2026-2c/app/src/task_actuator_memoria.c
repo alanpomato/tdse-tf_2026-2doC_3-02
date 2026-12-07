@@ -31,8 +31,6 @@ void task_actuator_memoria_statechart(uint32_t index);
 
 /********************** internal data definition *****************************/
 const char *p_task_actuator_memoria 		= "Task Actuator Memoria (Actuator Statechart)";
-const char *p_task_actuator_memoria_ 		= "Non-Blocking Code";
-const char *p_task_actuator_memoria__ 		= "(Update by Time Code, period = 1mS)";
 
 /********************** external data declaration ****************************/
 
@@ -47,8 +45,6 @@ void task_actuator_memoria_init(void *parameters)
 	LOGGER_INFO(" ");
 	LOGGER_INFO("  %s is running - Tick [mS] = %lu", GET_NAME(task_actuator_init), HAL_GetTick());
 	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator_memoria);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator_memoria_);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_actuator), p_task_actuator_memoria__);
 
 	for (index = 0; ACTUATOR_MEMORIA_DTA_QTY > index; index++)
 	{

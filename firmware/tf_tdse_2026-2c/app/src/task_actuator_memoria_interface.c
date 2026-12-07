@@ -52,6 +52,7 @@ bool guardar_config(const void *p, uint16_t n){
 		task_actuator_memoria_dta_list[0].largo = n;
 		task_actuator_memoria_dta_list[0].event = EV_MEM_ESCRIBIR;
 		task_actuator_memoria_dta_list[0].flag  = true;
+		return true;
 	}
 
 }
