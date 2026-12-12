@@ -18,8 +18,10 @@
 
 #include "task_sensor_btn.h"
 #include "task_sensor_adc.h"
+#include "task_comm.h"
 
 #include "task_actuator_pwm.h"
+#include "task_actuator_memoria.h"
 
 
 /********************** macros and definitions *******************************/
@@ -48,10 +50,13 @@ typedef struct {
 const task_cfg_t task_cfg_list[]	= {
 		{task_sensor_btn_init, 		task_sensor_btn_update, 	NULL},
 		{task_sensor_adc_init, 		task_sensor_adc_update, 	NULL},
+		{task_comm_init,	task_comm_update, 	NULL},
 		{task_system_init, 		task_system_update, 	NULL},
 		{task_actuator_gpio_init,	task_actuator_gpio_update, 	NULL},
 		{task_actuator_pwm_init,	task_actuator_pwm_update, 	NULL},
-		{task_actuator_display_init,	task_actuator_display_update, 	NULL}
+		{task_actuator_display_init,	task_actuator_display_update, 	NULL},
+		{task_actuator_memoria_init,	task_actuator_memoria_update, 	NULL}
+
 };
 
 #define TASK_QTY	(sizeof(task_cfg_list)/sizeof(task_cfg_t))

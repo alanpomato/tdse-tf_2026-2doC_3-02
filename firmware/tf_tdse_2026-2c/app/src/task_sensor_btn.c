@@ -57,8 +57,6 @@ void task_sensor_btn_statechart(uint32_t index);
 
 /********************** internal data definition *****************************/
 const char *p_task_sensor 		= "Task Sensor (Sensor Statechart)";
-const char *p_task_sensor_ 		= "Non-Blocking Code";
-const char *p_task_sensor__ 	= "(Update by Time Code, period = 1mS)";
 
 /********************** external data declaration ****************************/
 
@@ -74,8 +72,6 @@ void task_sensor_btn_init(void *parameters)
 	LOGGER_INFO(" ");
 	LOGGER_INFO("  %s is running - Tick [mS] = %lu", GET_NAME(task_sensor_init), HAL_GetTick());
 	LOGGER_INFO("   %s is a %s", GET_NAME(task_sensor), p_task_sensor);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_sensor), p_task_sensor_);
-	LOGGER_INFO("   %s is a %s", GET_NAME(task_sensor), p_task_sensor__);
 
 	for (index = 0; SENSOR_BTN_DTA_QTY > index; index++)
 	{
@@ -91,11 +87,6 @@ void task_sensor_btn_init(void *parameters)
 
 		p_task_sensor_dta->tick=0;
 
-		LOGGER_INFO(" ");
-		LOGGER_INFO("   %s = %lu   %s = %lu   %s = %lu",
-				    GET_NAME(index), index,
-					GET_NAME(state), (uint32_t)state,
-					GET_NAME(event), (uint32_t)event);
 	}
 }
 

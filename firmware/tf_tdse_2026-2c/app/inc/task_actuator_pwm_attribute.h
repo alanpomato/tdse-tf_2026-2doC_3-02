@@ -23,7 +23,7 @@ typedef enum task_actuator_pwm_st {ST_PWM_OFF,
 							   ST_PWM_ON} task_actuator_pwm_st_t;
 
 /* Identifier of Task Actuator */
-typedef enum task_actuator_pwm_id {CANAL_1, CANAL_2} task_actuator_pwm_id_t;
+typedef enum task_actuator_pwm_id {CANAL_1, CANAL_2, CANAL_3} task_actuator_pwm_id_t;
 
 typedef struct
 {

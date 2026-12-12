@@ -14,7 +14,8 @@ extern "C" {
 
 /********************** typedef **********************************************/
 /* Events to excite Task Actuator */
-typedef enum task_actuator_gpio_ev {EV_BLINK,
+typedef enum task_actuator_gpio_ev {EV_BLINK_RAPIDO,
+								EV_BLINK_LENTO,
 								EV_OFF,
 								EV_ON} task_actuator_gpio_ev_t;
 
@@ -36,7 +37,8 @@ typedef struct
 	uint16_t			pin;
 	GPIO_PinState		on;
 	GPIO_PinState		off;
-	uint32_t		tick_max;
+	uint32_t		tick_rapido;
+	uint32_t		tick_lento;
 } task_actuator_gpio_cfg_t;
 
 typedef struct
@@ -45,6 +47,7 @@ typedef struct
 	task_actuator_gpio_st_t	state;
 	task_actuator_gpio_ev_t	event;
 	bool				flag;
+	uint32_t 			tick_max;
 } task_actuator_gpio_dta_t;
 
 /********************** external data declaration ****************************/
