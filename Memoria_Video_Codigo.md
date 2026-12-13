@@ -55,9 +55,10 @@ Prototipo de máquina expendedora de tres canales con control local y comunicaci
 
 ## 1.1 Objetivo y descripción del trabajo
 
-Una máquina expendedora tiene que resolver varias tareas sin intervención permanente de una persona: mostrar los productos disponibles, recibir un pago, comprobar que la compra pueda realizarse y entregar el producto elegido. En los equipos comerciales, estas funciones suelen estar integradas en controladores propietarios. Eso hace que modificar su funcionamiento o agregar una interfaz propia no siempre sea sencillo.
+Una máquina expendedora tiene que resolver varias tareas sin intervención permanente de una persona: mostrar los productos disponibles, recibir un pago, comprobar que la compra pueda realizarse y entregar el producto elegido. En los equipos comerciales, estas funciones suelen estar integradas en controladores propietarios, lo que hace que modificar su funcionamiento o agregar una interfaz propia no siempre sea sencillo.
 
-El objetivo de este trabajo fue desarrollar un prototipo de tres canales utilizando una placa NUCLEO-F103RB. El usuario puede recorrer los canales desde una botonera, cargar crédito mediante un pulsador que simula el ingreso de monedas y confirmar una compra. Para realizar la entrega, el microcontrolador acciona el servomotor correspondiente y espera la confirmación de una barrera infrarroja. Si el producto no es detectado dentro del tiempo previsto, el sistema informa una falla por atasco.
+
+El objetivo de este trabajo fue desarrollar un prototipo de tres canales utilizando una placa NUCLEO-F103RB. Se denomina canal a cada posición de producto, con su propio mecanismo de despacho. El usuario puede recorrer los canales desde una botonera, cargar crédito mediante un pulsador que simula el ingreso de monedas y confirmar una compra. Para realizar la entrega, el microcontrolador acciona el servomotor correspondiente y espera la confirmación de una barrera infrarroja. Si el producto no es detectado dentro del tiempo previsto, el sistema informa una falla por atasco.
 
 También se incorporaron otras funciones complementarias: La temperatura se mide con un sensor analógico, los precios y el inventario se guardan en una EEPROM externa y se implementó una comunicación Bluetooth para consultar y modificar información desde una aplicación móvil. La aplicación se desarrolló con MIT App Inventor y sus funciones previstas permiten la consulta de *stock*, precios, ventas y recaudación, además de la modificación remota de precios y cantidades cuando la máquina se encuentra en modo de configuración. El estado de las pruebas de integración se detalla en el capítulo 4.
 
@@ -207,7 +208,7 @@ $$
 T\,[^\circ\mathrm{C}] = \frac{N \cdot 3300 / 4096}{10}
 $$
 
-La conversión se verificó en banco mediante una lectura a temperatura ambiente y comprobaciones con el pin conectado a masa y a 3,3 V.
+La conversión se verificó en banco mediante una lectura a temperatura ambiente y comprobaciones con el pin conectado a GND y a 3,3 V, como se presentará en la sección 4.1.
 
 # Capítulo 3: Diseño e implementación
 
@@ -278,7 +279,7 @@ En la figura 3.2 se muestran el conjunto armado y la placa de usuario.
 
 ![](docs/placa_usuario.jpg)
 
-<p align="center"><em>Figura 3.2: Prototipo montado en torre de tres niveles (arriba) y detalle de la placa de usuario con el LCD 20×4 (abajo).</em></p>
+<p align="center"><em>Figura 3.2: Prototipo montado en torre de tres niveles (arriba) y vista superior de la placa de usuario en la pantalla de espera (abajo).</em></p>
 
 ## 3.2 Firmware
 
@@ -621,6 +622,8 @@ Gemini se utilizó para resumir recomendaciones de la nota de aplicación AN2014
 Claude (Anthropic) se utilizó como apoyo durante el diseño de la torre de placas y la organización del cableado punto a punto. También se consultó para analizar problemas de hardware y de *firmware* detectados durante la puesta en marcha, como contactos de conectores, funcionamiento del display y alimentación.
 
 ChatGPT se utilizó como apoyo durante el desarrollo de la aplicación móvil en MIT App Inventor, principalmente para resolver dudas sobre la programación de bloques, la comunicación Bluetooth BLE y la interacción entre la aplicación y el firmware del microcontrolador.
+
+También se utilizaron herramientas de IA (Gemini y Claude) como apoyo en la redacción de esta memoria: estructura del documento, conversión del borrador de LaTeX a Markdown y corrección de estilo.
 
 Las propuestas recibidas se revisaron antes de aplicarlas. Las decisiones finales sobre el circuito, el código y las pruebas quedaron a cargo del grupo.
 
