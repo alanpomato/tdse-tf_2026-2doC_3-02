@@ -60,7 +60,7 @@ Una máquina expendedora tiene que resolver varias tareas sin intervención perm
 
 El objetivo de este trabajo fue desarrollar un prototipo de tres canales utilizando una placa NUCLEO-F103RB. Se denomina canal a cada posición de producto, con su propio mecanismo de despacho. El usuario puede recorrer los canales desde una botonera, cargar crédito mediante un pulsador que simula el ingreso de monedas y confirmar una compra. Para realizar la entrega, el microcontrolador acciona el servomotor correspondiente y espera la confirmación de una barrera infrarroja. Si el producto no es detectado dentro del tiempo previsto, el sistema informa una falla por atasco.
 
-También se incorporaron otras funciones complementarias: La temperatura se mide con un sensor analógico, los precios y el inventario se guardan en una EEPROM externa y se implementó una comunicación Bluetooth para consultar y modificar información desde una aplicación móvil. La aplicación se desarrolló con MIT App Inventor y sus funciones previstas permiten la consulta de *stock*, precios, ventas y recaudación, además de la modificación remota de precios y cantidades cuando la máquina se encuentra en modo de configuración. El estado de las pruebas de integración se detalla en el capítulo 4.
+También se incorporaron otras funciones complementarias: La temperatura se mide con un sensor analógico, los precios y el inventario se guardan en una EEPROM externa y se implementó una comunicación Bluetooth para consultar y modificar información desde una aplicación móvil. La aplicación se desarrolló con MIT App Inventor y permite la consulta de *stock*, precios, ventas y recaudación, además de la modificación remota de precios y cantidades cuando la máquina se encuentra en modo de configuración. El estado de las pruebas de integración se detalla en el capítulo 4.
 
 La Figura 1.1 presenta el diagrama en bloques general del prototipo, mostrando los principales módulos que lo componen y la forma en que se relacionan con la unidad de control STM32F103RB.
 
@@ -140,9 +140,9 @@ Además de los requisitos propios de la máquina, la cátedra establece condicio
 - **Placa base:** el montaje definitivo utiliza placas experimentales perforadas, con componentes y conectores soldados. Esta alternativa está contemplada en la pauta. Para documentarla, se incluyen fotografías del conjunto y de la placa de usuario.
 - **Protoboard y cables Dupont:** no forman parte del montaje definitivo. Se utilizaron hilos de cable UTP soldados para realizar las interconexiones.
 - **DIP switches:** Selección de modo: para seleccionar entre los modos NORMAL y SETUP se implementó una llave selectora (SW_SETUP) conectada a una entrada GPIO del microcontrolador. Esta solución permite cambiar el modo de funcionamiento de la máquina directamente desde el hardware.
-- **Arquitectura de ejecución:** el programa funciona sin sistema operativo, con un *Super-Loop* y un *tick* de 1 ms generado por SysTick. El lazo ejecuta ocho tareas en un orden fijo. La medición del tiempo total de la vuelta, incluyendo el costo del ejecutivo y las interrupciones, todavía debe incorporarse.
+- **Arquitectura de ejecución:** el programa funciona sin sistema operativo, con un *Super-Loop* y un *tick* de 1 ms generado por SysTick. El lazo ejecuta ocho tareas en un orden fijo; los tiempos de ejecución medidos y el factor de uso se presentan en la sección 4.2.
 - **Tareas no bloqueantes:** durante el funcionamiento normal, las tareas periféricas trabajan con máquinas de estado y operaciones temporizadas o por interrupciones. La inicialización del LCD contiene retardos de arranque, pero se ejecuta una sola vez antes de comenzar el lazo principal.
-- **Bajo consumo:** está previsto ingresar al modo Sleep al final de cada vuelta, de modo que el procesador quede detenido hasta la próxima interrupción. En esta versión la llamada se encuentra comentada en app.c, por lo que se habilitará y medirá su efecto en la entrega final (ver 4.1.2).
+- **Bajo consumo:** al final de cada vuelta del ejecutivo, si no hay un *tick* pendiente, el procesador ingresa al modo *Sleep* mediante `WFI` y queda detenido hasta la próxima interrupción. Los periféricos siguen funcionando. El efecto sobre el consumo se midió en la sección 4.1.2.
 - **Comunicación con periféricos:** se utilizan I2C para la EEPROM y UART para el módulo BLE. La lectura del ADC y las comunicaciones serie se atienden mediante interrupciones, mientras que las tareas de aplicación se ejecutan desde el ejecutivo cíclico.
 
 ## 2.2 Casos de uso
@@ -178,6 +178,10 @@ Se definieron tres casos de uso para describir las operaciones principales: comp
 
 ## 2.3 Módulos y componentes utilizados
 
+![](docs/modulos.png)
+
+<p align="center"><em>Figura 2.1: Módulos y componentes utilizados en el prototipo: (a) placa NUCLEO-F103RB [5]; (b) módulo Bluetooth BLE BT05 basado en CC2541; (c) memoria EEPROM AT24C256 en encapsulado DIP-8; (d) display LCD 20×4 con controlador HD44780; (e) servomotor SG90; (f) barrera infrarroja FC-51; (g) módulo de temperatura LM35.</em></p>
+
 ### 2.3.1 Placa de desarrollo NUCLEO-F103RB
 
 La unidad de control es una NUCLEO-F103RB, basada en el microcontrolador STM32F103RBT6. El microcontrolador utiliza un núcleo ARM Cortex-M3 de 32 bits, con 128 KB de memoria *Flash* y 20 KB de SRAM [5]. En el proyecto se configuró el reloj a 64 MHz a partir del oscilador interno HSI y el PLL. SysTick genera la referencia de tiempo de 1 ms utilizada por el ejecutivo.
@@ -208,7 +212,7 @@ $$
 T\,[^\circ\mathrm{C}] = \frac{N \cdot 3300 / 4096}{10}
 $$
 
-La conversión se verificó en banco mediante una lectura a temperatura ambiente y comprobaciones con el pin conectado a GND y a 3,3 V, como se presentará en la sección 4.1.
+La conversión se verificó en banco mediante una lectura a temperatura ambiente y comprobaciones con el pin conectado a GND y a 3,3 V, como se presenta en la sección 4.1.
 
 # Capítulo 3: Diseño e implementación
 
@@ -220,18 +224,25 @@ El montaje final se armó como una torre de tres niveles, unidos mediante separa
 
 En el nivel superior se encuentra la placa de usuario. Allí se montaron el LCD 20×4, los pulsadores NEXT, ENTER, ESC y MONEDA, los indicadores LED, el *buzzer* y los conectores para los tres servomotores, la barrera infrarroja, el sensor de temperatura y la llave de modo. Las placas se conectan entre sí mediante *stackable headers*. Para el cableado se utilizaron hilos de cable UTP categoría 5e soldados, agrupados por tipo de señal para facilitar el seguimiento de las conexiones.
 
-La NUCLEO recibe alimentación desde una fuente externa de 5 V conectada a la entrada E5V, con JP5 configurado en esa posición. El USB queda destinado a programación y depuración.
+La NUCLEO recibe alimentación desde una fuente externa de 5 V conectada a la entrada E5V, con JP5 configurado en esa posición. El USB queda destinado a programación y depuración. La figura 3.1 muestra el conjunto armado.
 
-El esquema completo se muestra en la figura 3.1.
+![](docs/torre_completa.jpg)
+
+<p align="center"><em>Figura 3.1: Prototipo montado en torre de tres niveles: NUCLEO-F103RB (abajo), placa intermedia con alimentación, EEPROM, módulo BLE y pasivos (centro) y placa de usuario con el LCD 20×4, pulsadores, LED y buzzer (arriba).</em></p>
+
+El esquema completo se muestra en la figura 3.2.
 
 ![](docs/esquematico_completo.png)
 
-<p align="center"><em>Figura 3.1: Esquema eléctrico de la máquina expendedora y sus conexiones con la NUCLEO-F103RB.</em></p>
+<p align="center"><em>Figura 3.2: Esquema eléctrico de la máquina expendedora y sus conexiones con la NUCLEO-F103RB.</em></p>
 
 ### 3.1.2 Asignación de pines
 
-La tabla 3.1 resume la asignación de pines utilizada en el proyecto de STM32CubeIDE.
+![](docs/pinout_cubemx.png)
 
+<p align="center"><em>Figura 3.3: Asignación de pines del STM32F103RBT6 en la vista Pinout de STM32CubeMX. En verde, los pines configurados; las etiquetas coinciden con la columna "Etiqueta en el código" de la tabla 3.1. USART2 (PA2/PA3) queda habilitada por defecto para el puerto serie del ST-LINK, pero no se utiliza en la aplicación.</em></p>
+
+La tabla 3.1 resume la asignación de pines utilizada en el proyecto de STM32CubeIDE.
 
 | **Pin** | **Etiqueta en el código** | **Periférico / modo** | **Función** |
 |---|---|---|---|
@@ -273,13 +284,11 @@ Durante el armado aparecieron varios problemas que obligaron a revisar tanto las
 6. **Conflicto con USART1.** PA9, utilizado normalmente por USART1, estaba asignado a la señal RS del LCD. Por este motivo se decidió utilizar USART3 con remapeo para la comunicación BLE.
 7. **Componentes defectuosos.** Durante la puesta en marcha se comprobó que el LM35 original entregaba aproximadamente 120 mV fijos y que el cursor del potenciómetro estaba abierto. Ambos componentes se reemplazaron.
 
-En la figura 3.2 se muestran el conjunto armado y la placa de usuario.
-
-![](docs/torre_completa.jpg)
+En la figura 3.4 se muestra la placa de usuario en funcionamiento.
 
 ![](docs/placa_usuario.jpg)
 
-<p align="center"><em>Figura 3.2: Prototipo montado en torre de tres niveles (arriba) y vista superior de la placa de usuario en la pantalla de espera (abajo).</em></p>
+<p align="center"><em>Figura 3.4: Vista superior de la placa de usuario en la pantalla de espera: LCD 20×4, pulsadores NEXT, ENTER, ESC y MONEDA, LED de estado, buzzer y conectores de servos, barrera y sensor de temperatura.</em></p>
 
 ## 3.2 Firmware
 
@@ -306,7 +315,7 @@ La tabla 3.2 muestra las tareas que forman parte del ejecutivo.
 
 <p align="center"><em>Tabla 3.2: Tareas del ejecutivo cíclico y función principal de cada módulo.</em></p>
 
-La relación entre las tareas y sus interfaces se resume en el diagrama de la figura 3.3.
+La relación entre las tareas y sus interfaces se resume en el diagrama de la figura 3.5.
 
 ```mermaid
 flowchart LR
@@ -332,7 +341,7 @@ flowchart LR
     SYS -- "leer / guardar configuración" --> MEM
 ```
 
-<p align="center"><em>Figura 3.3: Organización del firmware y comunicación entre las tareas del ejecutivo.</em></p>
+<p align="center"><em>Figura 3.5: Organización del firmware y comunicación entre las tareas del ejecutivo.</em></p>
 
 ### 3.2.2 Máquina de estados principal
 
@@ -340,13 +349,13 @@ La lógica de funcionamiento se concentra en `task_system.c`. Está organizada e
 
 - **NORMAL:** al encender, el sistema ingresa en `ST_SYS_CARGANDO` y solicita leer la estructura `cfg_memoria_t` desde la EEPROM. Si la firma almacenada coincide con `0xC0DE0002`, se recuperan los precios, el *stock*, la cantidad de ventas y la recaudación. Si no coincide, se cargan los valores por defecto. Luego se pasa a `ST_SYS_ESPERA`, salvo que la llave `SW_SETUP` ya se encuentre en posición de configuración. Desde espera se puede cargar crédito con `EV_SYS_MONEDA`, recorrer los productos con `EV_SYS_NEXT` o ingresar a SETUP con `EV_SYS_SETUP`. En `ST_SYS_SELECCION`, al presionar ENTER se comprueban el crédito y el *stock*. Si ambos alcanzan, se activa el servo y se espera la confirmación de entrega durante un máximo de 15 s. Si no alcanzan, se muestra el mensaje correspondiente durante 5 s.
 - **SETUP:** el operador recorre `ST_SYS_MAIN`, `ST_SYS_MENU1`, `ST_SYS_MENU2` y `ST_SYS_MENU3`. Estos estados permiten elegir el canal, seleccionar si se modifica el precio o el *stock* y cambiar el valor. Cuando la llave vuelve a NORMAL, el sistema solicita guardar la configuración.
-- **FALLA:** se ingresa en `ST_SYS_ATASCO` si se cumple el tiempo máximo de despacho sin detectar el producto, o en `ST_SYS_TEMPERATURA` si la temperatura supera los 30 °C. En ambos casos se detiene el servo y se activa el *buzzer* de manera intermitente. La falla térmica se libera cuando la temperatura baja de 28 °C; la falla por atasco requiere que el operador presione ESC.
+- **FALLA:** se ingresa en `ST_SYS_ATASCO` si se cumple el tiempo máximo de despacho sin detectar el producto, o en `ST_SYS_TEMPERATURA` si la temperatura supera los 30 °C. En ambos casos se detiene el servo y se activa el *buzzer* de manera intermitente. La falla térmica se libera cuando la temperatura baja de 28 °C; la falla por atasco requiere que el operador presione ESC. La supervisión térmica actúa únicamente en modo NORMAL: en SETUP la máquina no despacha productos, por lo que no se evalúa la temperatura.
 
-El diagrama de estados de `Task_System` se muestra en la figura 3.4.
+El diagrama de estados de `Task_System` se muestra en la figura 3.6.
 
 ![](docs/statecharts/System_Statechart.png)
 
-<p align="center"><em>Figura 3.4: Diagrama de estados de la máquina principal, con los modos NORMAL, SETUP y FALLA.</em></p>
+<p align="center"><em>Figura 3.6: Diagrama de estados de la máquina principal, con los modos NORMAL, SETUP y FALLA.</em></p>
 
 Además de la máquina principal, algunos módulos tienen su propia lógica de estados:
 
@@ -454,73 +463,101 @@ El proyecto de STM32CubeIDE se encuentra en `firmware/tf_tdse_2026-2c/`, dentro 
 
 # Capítulo 4: Ensayos y resultados
 
-En este capítulo se reúnen las pruebas que permiten comprobar el funcionamiento del prototipo. Se incluyen ensayos de hardware, compilación y memoria, tiempos de ejecución, consumo e integración de los módulos.
-
-**Estado de esta versión:** las secciones siguientes conservan el plan de pruebas y las tablas de registro. Los campos indicados como pendientes se completarán con los registros de los ensayos realizados.
+En este capítulo se describen los ensayos realizados sobre el prototipo y se analizan los resultados obtenidos. Se incluyen la verificación del *hardware* con instrumentos, la compilación y el uso de memoria, los tiempos de ejecución de las tareas, el consumo con y sin bajo consumo y las pruebas de integración. Las mediciones se realizaron el 12/12/2026 sobre la torre completa, alimentada con la fuente externa de 5 V por E5V.
 
 ## 4.1 Pruebas de hardware y consumo
 
 ### 4.1.1 Verificación por bloques
 
-Las pruebas de hardware se organizaron por bloques para poder revisar cada parte del montaje antes de realizar una compra completa. Se deben registrar los resultados y acompañarlos con fotografías del prototipo energizado y de los instrumentos utilizados.
+Las pruebas de *hardware* se organizaron por bloques, de modo de revisar cada parte del montaje antes de realizar una compra completa. Se utilizaron un multímetro Hamilton TST10 y un osciloscopio Rigol DHO804 (70 MHz, 4 canales, 12 bits).
 
-- **Alimentación:** medir los rieles de 3,3 V y 5 V. El primero alimenta el microcontrolador y los módulos correspondientes; el segundo se utiliza para los servomotores y los periféricos que lo requieran.
-- **Entradas digitales:** comprobar el funcionamiento de los pulsadores, la llave de modo y la salida de la barrera infrarroja.
-- **PWM:** verificar con osciloscopio la frecuencia de 50 Hz y los pulsos de 1000 µs y 2000 µs en PA6, PA7 y PB0.
-- **I2C y EEPROM:** observar las tramas dirigidas a la dirección configurada y probar la recuperación del bus después de un reinicio durante una transferencia.
+- **Alimentación:** la fuente externa entregó 4,92 V bajo carga en la entrada E5V. El riel de 3,3 V lo genera el regulador de la NUCLEO.
+- **Entradas digitales:** los pulsadores NEXT, ENTER, ESC y MONEDA, la llave `SW_SETUP` y la barrera infrarroja se verificaron en funcionamiento durante las pruebas de integración de la sección 4.3. La sensibilidad de la barrera FC-51 se ajustó con su preajuste hasta obtener nivel alto sin obstáculo y nivel bajo con el producto frente al sensor.
+- **PWM:** se midió con el osciloscopio la señal de control de los servomotores en los conectores J19, J20 y J21. En los tres canales se obtuvo un período de 20,0 ms (50 Hz) con un pulso de 1,00 ms en reposo y de 2,00 ms durante el despacho, coincidente con la configuración `PSC = 63`, `ARR = 19999`, `CCR = 1000 / 2000` del TIM3 (figura 4.1).
+- **I2C y EEPROM:** se capturó con el osciloscopio una escritura completa de la configuración, utilizando la decodificación I2C del instrumento (figura 4.2). Se observó la dirección del dispositivo (`0xA0`, escritura), la dirección interna de 16 bits `0x0000` y, a continuación, los datos de la estructura `cfg_memoria_t`: los primeros cuatro bytes `02 00 DE C0` corresponden a la firma `0xC0DE0002` almacenada en *little-endian*. La rutina de recuperación del bus (nueve pulsos de reloj y condición STOP antes de inicializar I2C1) quedó implementada; la condición de bus retenido no se forzó en banco.
 
-*Pendiente para la versión final: agregar fotos de la placa energizada y de las mediciones de PWM e I2C.*
+![](docs/pwm_reposo.png)
 
-<p align="center"><em>Figura 4.1: Registro fotográfico de los ensayos de hardware.</em></p>
+![](docs/pwm_entrega.png)
+
+<p align="center"><em>Figura 4.1: Señal PWM del canal 1 medida en J19 con el osciloscopio: pulso de 1,00 ms en reposo (arriba) y de 2,00 ms durante el despacho (abajo); base de tiempo 500 µs/div, 1 V/div.</em></p>
+
+![](docs/i2c_escritura.png)
+
+<p align="center"><em>Figura 4.2: Escritura de la configuración en la EEPROM capturada en SCL (CH1) y SDA (CH2) con decodificación I2C: dirección del dispositivo, dirección interna 0x0000 y primeros bytes de datos (firma 0xC0DE0002 en little-endian).</em></p>
+
+![](docs/torre_encendida.jpg)
+
+![](docs/medicion_osci_i2c.jpg)
+
+<p align="center"><em>Figura 4.3: Registro fotográfico de los ensayos de hardware: prototipo energizado en la pantalla de espera (arriba) y osciloscopio conectado a las líneas SCL y SDA durante la captura de la trama I2C (abajo).</em></p>
 
 ### 4.1.2 Medición de consumo
 
-La pauta solicita medir el consumo de las líneas de 3,3 V y 5 V, tanto con el lazo activo como con el modo de bajo consumo habilitado. En el momento de esta revisión, `WFI` continúa comentado en `app.c`, por lo que primero hay que implementar y probar esa función. Después se podrán completar las mediciones con miliamperímetro y osciloscopio sobre una resistencia *shunt*.
+Se midió la corriente consumida en las líneas de 3,3 V y de 5 V, con el lazo activo y con el modo de bajo consumo habilitado. Para la línea de 3,3 V se retiró el *jumper* JP6 (IDD) de la NUCLEO, que queda en serie con la alimentación del microcontrolador, y se intercaló el miliamperímetro. Para la línea de 5 V se intercaló el multímetro en serie con el positivo de la fuente externa, antes de E5V. En ambos casos la máquina se encontraba en la pantalla de espera, con el USB del depurador desconectado.
 
-<p align="center"><em>Tabla 4.1: Consumo de corriente y potencia en las distintas condiciones de operación.</em></p>
+El modo de bajo consumo se implementó con la instrucción `WFI` (`HAL_PWR_EnterSLEEPMode()`), que se ejecuta en `app_update()` únicamente cuando no hay un *tick* pendiente, dentro de la sección con interrupciones deshabilitadas. De este modo el núcleo se detiene al terminar las tareas de cada *tick* y se despierta con la siguiente interrupción de SysTick o de algún periférico, sin atrasar nunca una vuelta del ejecutivo. Los periféricos (TIM3, USART3, I2C1, ADC1) siguen funcionando durante el modo *Sleep*.
 
 | **Condición** | **Corriente en 3,3 V (mA)** | **Corriente en 5 V en reposo (mA)** | **Corriente en 5 V con servo activo (mA)** | **Potencia en reposo (mW)** |
 |---|---:|---:|---:|---:|
-| Sin bajo consumo, lazo activo | Pendiente de medición | Pendiente de medición | Pendiente de medición | Pendiente de medición |
-| Con bajo consumo, `WFI` | Pendiente de medición | Pendiente de medición | Pendiente de medición | Pendiente de medición |
+| Sin bajo consumo, lazo activo | 33 | 92 | — | 453 |
+| Con bajo consumo, `WFI` | 18 | 78 | ≈ 210 | 384 |
+
+<p align="center"><em>Tabla 4.1: Consumo de corriente y potencia medidos en las distintas condiciones de operación. Potencia calculada sobre la línea de 5 V con 4,92 V medidos en la fuente. La corriente con servo activo es la lectura del multímetro durante el despacho; el pico de arranque del SG90 es mayor y no queda registrado por el instrumento.</em></p>
+
+El bajo consumo redujo la corriente del microcontrolador de 33 mA a 18 mA (−45 %). La misma diferencia se observó en la línea de 5 V (92 mA a 78 mA), ya que el regulador de 3,3 V es lineal. El ahorro relativo sobre el total es menor (−15 %) porque el consumo de la línea de 5 V está dominado por la retroiluminación del LCD (100 Ω, aproximadamente 30 mA) y por el resto de los módulos, que no dependen del estado del núcleo. La corriente medida en JP6 incluye además lo que el microcontrolador alimenta desde sus pines, en particular el LED de estado encendido durante la espera.
+
+Para observar el comportamiento temporal se intercaló una resistencia de 4,7 Ω en JP6 y se midió la caída de tensión con el osciloscopio (CH1 − CH2). Con `WFI` habilitado se observa un pulso de consumo cada 1 ms, correspondiente a la ejecución de las ocho tareas, seguido de un valle mientras el núcleo permanece dormido (figura 4.4). Sin bajo consumo la corriente es constante, porque el lazo principal consulta el contador de *ticks* en forma continua.
+
+![](docs/consumo_con_wfi.png)
+
+![](docs/consumo_sin_wfi.png)
+
+<p align="center"><em>Figura 4.4: Caída de tensión sobre una resistencia de 4,7 Ω en serie con la alimentación del microcontrolador (JP6), 4,7 Ω ≈ 4,7 mV/mA. Arriba: con WFI, se observa el pulso de actividad cada 1 ms y el núcleo dormido entre ticks (1 ms/div). Abajo: sin bajo consumo, consumo constante (500 µs/div). El signo negativo se debe a la posición de las puntas (CH1 del lado del microcontrolador).</em></p>
 
 ## 4.2 Pruebas de firmware y tiempos de ejecución
 
 ### 4.2.1 Compilación y uso de memoria
 
-La versión definitiva del *firmware* debe compilarse en STM32CubeIDE 1.19.0, con el paquete STM32Cube FW_F1 V1.8.6. Para documentar el resultado se debe guardar una captura de las vistas *Console* y *Build Analyzer* y completar los tamaños de las secciones principales.
+La versión definitiva del *firmware* se compiló en STM32CubeIDE 1.19.0 con el paquete STM32Cube FW_F1 V1.8.6, en la configuración *Debug* (`-O0`) utilizada durante todo el desarrollo, ya que la consola de registro de la cátedra funciona por *semihosting*. La tabla 4.2 resume la salida de `arm-none-eabi-size` mostrada en la *Console* al finalizar la compilación (figura 4.5).
 
-*Pendiente para la versión final: incorporar la captura de compilación y uso de memoria de STM32CubeIDE.*
+![](docs/build_console.png)
 
-<p align="center"><em>Figura 4.2: Resultado de compilación y asignación de memoria del firmware.</em></p>
-
-<p align="center"><em>Tabla 4.2: Uso de memoria del firmware compilado.</em></p>
+<p align="center"><em>Figura 4.5: Salida de la consola de compilación de STM32CubeIDE con los tamaños de las secciones del firmware definitivo.</em></p>
 
 | **Sección / región** | **Tamaño (bytes)** | **Capacidad (bytes)** | **Uso** | **Descripción** |
 |---|---:|---:|---:|---|
-| `.text` | Pendiente de medición | — | — | Código ejecutable y constantes ubicadas en Flash. |
-| `.data` | Pendiente de medición | — | — | Variables inicializadas. |
-| `.bss` | Pendiente de medición | — | — | Variables no inicializadas. |
-| Flash total | Pendiente de medición | 131 072 | Pendiente de medición | Memoria no volátil ocupada. |
-| RAM total | Pendiente de medición | 20 480 | Pendiente de medición | Memoria RAM estática ocupada. |
+| `.text` | 49 164 | — | — | Código ejecutable y constantes ubicadas en Flash. |
+| `.data` | 164 | — | — | Variables inicializadas (en Flash y copiadas a RAM). |
+| `.bss` | 3 252 | — | — | Variables no inicializadas. |
+| Flash total (`.text` + `.data`) | 49 328 | 131 072 | 37,6 % | Memoria no volátil ocupada. |
+| RAM estática (`.data` + `.bss`) | 3 416 | 20 480 | 16,7 % | Memoria RAM ocupada por variables; no incluye *stack* ni *heap*. |
+
+<p align="center"><em>Tabla 4.2: Uso de memoria del firmware compilado en configuración Debug.</em></p>
 
 ### 4.2.2 BCET, WCET y factor de uso de CPU
 
-El código ya cuenta con instrumentación DWT para medir los tiempos de las ocho tareas. Al probar la máquina en sus distintos estados se deben registrar el BCET y el WCET de cada una. También es necesario medir una vuelta completa del ejecutivo, porque la suma de las mediciones individuales no incluye necesariamente todo el costo de planificación y de atención de interrupciones.
+El ejecutivo mide el tiempo de ejecución de cada tarea con el contador de ciclos DWT y registra el mejor y el peor caso en `task_dta_list[]`. Para obtener los valores de la tabla 4.3 se recorrieron todos los estados de la máquina con el depurador conectado: compra con entrega, compra sin crédito y sin *stock*, atasco con salida por ESC, falla por temperatura, edición de precio y *stock* en SETUP, y consultas y modificación desde la aplicación móvil por BLE. Los valores se leyeron en *Live Expressions* al finalizar el recorrido (figura 4.6).
 
-<p align="center"><em>Tabla 4.3: Tiempos de ejecución de las tareas del ejecutivo cíclico.</em></p>
+![](docs/wcet_live_expressions.png)
+
+<p align="center"><em>Figura 4.6: Valores de NOE, LET, BCET y WCET de las ocho tareas en la vista Live Expressions de STM32CubeIDE, luego de recorrer todos los estados de la máquina.</em></p>
 
 | **Índice** | **Tarea** | **Período (µs)** | **BCET (µs)** | **WCET (µs)** |
 |---:|---|---:|---:|---:|
-| 0 | `task_sensor_btn` | 1000 | Pendiente de medición | Pendiente de medición |
-| 1 | `task_sensor_adc` | 1000 | Pendiente de medición | Pendiente de medición |
-| 2 | `task_comm` | 1000 | Pendiente de medición | Pendiente de medición |
-| 3 | `task_system` | 1000 | Pendiente de medición | Pendiente de medición |
-| 4 | `task_actuator_gpio` | 1000 | Pendiente de medición | Pendiente de medición |
-| 5 | `task_actuator_pwm` | 1000 | Pendiente de medición | Pendiente de medición |
-| 6 | `task_actuator_display` | 1000 | Pendiente de medición | Pendiente de medición |
-| 7 | `task_actuator_memoria` | 1000 | Pendiente de medición | Pendiente de medición |
-| — | Vuelta completa del ejecutivo | 1000 | Pendiente de medición | Pendiente de medición |
+| 0 | `task_sensor_btn` | 1000 | 18 | 27 |
+| 1 | `task_sensor_adc` | 1000 | 1 | 19 |
+| 2 | `task_comm` | 1000 | 3 | 18 |
+| 3 | `task_system` | 1000 | 3 | 239 |
+| 4 | `task_actuator_gpio` | 1000 | 5 | 14 |
+| 5 | `task_actuator_pwm` | 1000 | 5 | 14 |
+| 6 | `task_actuator_display` | 1000 | 2 | 123 |
+| 7 | `task_actuator_memoria` | 1000 | 3 | 9 |
+| | **Suma de WCET** | | | **463** |
+
+<p align="center"><em>Tabla 4.3: Tiempos de ejecución de las tareas del ejecutivo cíclico, medidos con DWT a 64 MHz en configuración Debug.</em></p>
+
+Los dos peores casos corresponden a `task_system` (239 µs), por el armado de las cadenas de texto con `snprintf()` al cambiar de pantalla, y a `task_actuator_display` (123 µs), por las esperas activas que requiere el controlador HD44780 al enviar un carácter. El resto de las tareas se mantiene por debajo de 30 µs.
 
 Con los tiempos medidos se calcula el factor de uso de CPU mediante la expresión (4.1):
 
@@ -528,13 +565,17 @@ $$
 U = \sum_{i=1}^{N} \frac{WCET_i}{T_i} \tag{4.1}
 $$
 
-donde `WCET_i` es el peor tiempo medido para la tarea `i` y `T_i` es su período. Para este ejecutivo, el período nominal es de 1000 µs. El resultado debe calcularse una vez obtenidas las mediciones; todavía no corresponde afirmar que `U < 1` ni que la vuelta completa cumple el límite de 1 ms.
+donde `WCET_i` es el peor tiempo medido para la tarea `i` y `T_i` es su período, de 1000 µs para todas las tareas. Resulta:
 
-**Resultado del factor de uso:** pendiente de medición.
+$$
+U = \frac{463\ \mu s}{1000\ \mu s} \approx 0{,}46
+$$
+
+Este valor es una cota superior, ya que supone que las ocho tareas presentan su peor caso en el mismo *tick*. En un *tick* típico la suma de los tiempos de ejecución es de 40 µs a 60 µs, lo que coincide con el ancho del pulso de actividad observado en la figura 4.4. Se verifica que la vuelta completa del ejecutivo entra en el período de 1 ms con margen, y que el núcleo permanece dormido más del 90 % del tiempo en operación normal.
 
 ## 4.3 Pruebas de integración
 
-Las pruebas de integración deben verificar que los módulos funcionen juntos y no solamente por separado. La tabla 4.4 reúne los escenarios ensayados con la máquina completa.
+Las pruebas de integración deben verificar que los módulos funcionen juntos y no solamente por separado. La tabla 4.4 reúne los escenarios ensayados con la máquina completa (5 al 7 de diciembre de 2026, en la torre definitiva).
 
 | **Caso** | **Prueba** | **Resultado esperado** | **Resultado obtenido** |
 |---|---|---|---|
@@ -549,29 +590,33 @@ Las pruebas de integración deben verificar que los módulos funcionen juntos y 
 
 Las pruebas de integración PI-01 a PI-05 fueron verificadas en banco, obteniéndose un funcionamiento correcto en los escenarios previstos. La prueba PI-06 fue implementada y validada mediante la comunicación Bluetooth BLE con la aplicación móvil.
 
-Queda pendiente incorporar el video breve del funcionamiento general como evidencia complementaria del proyecto.
+El funcionamiento completo del prototipo se muestra en el video indicado en la tabla 4.5, que recorre las pruebas PI-01 a PI-06 sobre la torre definitiva.
 
-- **Video de integración:** pendiente de incorporar el enlace público.
+| **Video** | **Contenido** | **Enlace** |
+|---|---|---|
+| Máquina expendedora: pruebas de integración (6 min) | 0:00 presentación del prototipo · 0:52 compra con entrega (PI-01) · 1:06 consulta y modificación desde la aplicación móvil por BLE (PI-06) · 2:52 configuración local y persistencia en EEPROM tras un reinicio (PI-05) · 4:36 compra sin crédito y sin *stock* (PI-02) · 5:06 atasco y salida con ESC (PI-03) · 5:37 falla por temperatura (PI-04). | <https://youtu.be/IOdeJszrxo8> |
+
+<p align="center"><em>Tabla 4.5: Video de las pruebas de integración.</em></p>
 
 ## 4.4 Estado de cumplimiento de requisitos
 
-La tabla 4.5 relaciona los grupos de requisitos con las pruebas que permiten verificarlos. El estado refleja los ensayos de la tabla 4.4; el video de evidencia se incorpora en la entrega final.
+La tabla 4.6 relaciona los grupos de requisitos con las pruebas que permiten verificarlos. El estado refleja los ensayos de la tabla 4.4 y el video de la tabla 4.5.
 
 
 | **ID** | **Requisito** | **Prueba asociada** | **Estado** |
 |---|---|---|---|
-| 1.1–1.4 | Selección, validación y compra simulada. | PI-01 y PI-02. | Verificado en banco. Evidencia en video pendiente. |
-| 2.1–2.4 | Despacho PWM, barrera IR y detección de atasco. | PI-01 y PI-03. | Verificado en banco. Evidencia en video pendiente. |
-| 3.1–3.4 | Botonera, llave, LCD 20×4, LED y *buzzer*. | PI-01 a PI-05. | Verificado en banco. Evidencia en video pendiente. |
-| 4.1–4.3 | Modo SETUP y persistencia en EEPROM. | PI-05. | Verificado en banco. Evidencia en video pendiente. |
-| 5.1–5.4 | Comunicación BLE y aplicación móvil. | PI-06. | Verificado con la aplicación móvil (PI-06). Evidencia en video pendiente. |
-| 6.1 | Medición de temperatura e histéresis. | PI-04. | Verificado en banco. Evidencia en video pendiente. |
+| 1.1–1.4 | Selección, validación y compra simulada. | PI-01 y PI-02. | Verificado en banco y en video. |
+| 2.1–2.4 | Despacho PWM, barrera IR y detección de atasco. | PI-01 y PI-03. | Verificado en banco y en video. |
+| 3.1–3.4 | Botonera, llave, LCD 20×4, LED y *buzzer*. | PI-01 a PI-05. | Verificado en banco y en video. |
+| 4.1–4.3 | Modo SETUP y persistencia en EEPROM. | PI-05. | Verificado en banco y en video. |
+| 5.1–5.4 | Comunicación BLE y aplicación móvil. | PI-06. | Verificado con la aplicación móvil y en video (PI-06). |
+| 6.1 | Medición de temperatura e histéresis. | PI-04. | Verificado en banco y en video. |
 
-<p align="center"><em>Tabla 4.5: Matriz de verificación de requisitos del trabajo.</em></p>
+<p align="center"><em>Tabla 4.6: Matriz de verificación de requisitos del trabajo.</em></p>
 
 ## 4.5 Comparación con sistemas comerciales
 
-La tabla 4.6 retoma los sistemas mencionados en el capítulo 1 y los compara con el prototipo. La información de los proveedores sigue siendo general, por lo que no se incluyen cifras de costo que no estén respaldadas por una fuente concreta.
+La tabla 4.7 retoma los sistemas mencionados en el capítulo 1 y los compara con el prototipo. La información de los proveedores sigue siendo general, por lo que no se incluyen cifras de costo que no estén respaldadas por una fuente concreta.
 
 | **Aspecto** | **Vendify [3]** | **Smart Vending [4]** | **Prototipo del trabajo** |
 |---|---|---|---|
@@ -579,14 +624,14 @@ La tabla 4.6 retoma los sistemas mencionados en el capítulo 1 y los compara con
 | Control | Plataforma comercial propietaria. | Plataforma comercial propietaria. | STM32F103RB con arquitectura *Bare Metal*. |
 | Conectividad | Servicios remotos según el modelo. | Gestión remota según el servicio. | BLE local con aplicación móvil. |
 | Almacenamiento | No especificado en las páginas generales consultadas. | No especificado en las páginas generales consultadas. | EEPROM serial externa por I2C. |
-| Costo | No cuantificado en la fuente consultada. | No cuantificado en la fuente consultada. | Pendiente de calcular el costo de materiales. |
+| Costo | No cuantificado en la fuente consultada. | No cuantificado en la fuente consultada. | ≈ $ 54 000 en componentes (NUCLEO-F103RB ≈ $ 24 000; módulos, LCD, servos, placas y pasivos ≈ $ 30 000), a diciembre de 2026, sin mano de obra. |
 | Flexibilidad | Equipo comercial cerrado. | Equipo comercial cerrado. | *Hardware* y *firmware* modificables. |
 
-<p align="center"><em>Tabla 4.6: Comparación general entre las soluciones comerciales y el prototipo.</em></p>
+<p align="center"><em>Tabla 4.7: Comparación general entre las soluciones comerciales y el prototipo.</em></p>
 
 ## 4.6 Archivos del proyecto
 
-El código y los documentos del trabajo se organizan dentro del repositorio del grupo. La tabla 4.7 indica las rutas previstas para cada entrega.
+El código y los documentos del trabajo se organizan dentro del repositorio del grupo. La tabla 4.8 indica la ubicación de cada archivo.
 
 | **Archivo o carpeta** | **Ubicación** | **Contenido** |
 |---|---|---|
@@ -598,7 +643,7 @@ El código y los documentos del trabajo se organizan dentro del repositorio del 
 | Memoria técnica | `Memoria_Video_Codigo.md` | Descripción del diseño, implementación y ensayos. |
 | Imágenes | `docs/` | Esquema eléctrico, fotografías y diagramas utilizados en la memoria. |
 
-<p align="center"><em>Tabla 4.7: Archivos que forman parte del trabajo final.</em></p>
+<p align="center"><em>Tabla 4.8: Archivos que forman parte del trabajo final.</em></p>
 
 
 # Capítulo 5: Conclusiones
@@ -607,9 +652,9 @@ El trabajo permitió desarrollar un prototipo de máquina expendedora de tres ca
 
 También se organizaron las funciones del microcontrolador en ocho tareas dentro de un ejecutivo cíclico con referencia de 1 ms. Para la comunicación con los periféricos se utilizaron ADC, I2C, USART e interrupciones. La EEPROM externa permite conservar la configuración y las estadísticas entre reinicios, aunque todavía debe reforzarse el mecanismo de reintento cuando la memoria está ocupada.
 
-El protocolo de comunicación BLE del lado del STM32 permite consultar información y aceptar modificaciones en el modo de configuración. La aplicación móvil se incorporó al proyecto; el resultado de las pruebas integradas debe quedar registrado en la tabla PI-06 y acompañado por el video solicitado por la cátedra.
+La comunicación BLE con la aplicación móvil permite consultar *stock*, precios, ventas y recaudación, y modificar precios y *stock* en el modo de configuración; se verificó de punta a punta con la aplicación (PI-06).
 
-Antes de cerrar la entrega quedan por resolver o documentar los puntos señalados en el capítulo 4: completar las mediciones de tiempo y consumo, incorporar las capturas de memoria, registrar las pruebas de integración, verificar el requisito de *DIP switches* y habilitar y medir el modo de bajo consumo. Estos resultados son necesarios para evaluar el comportamiento del prototipo más allá de la implementación del código.
+Las mediciones del capítulo 4 muestran que el *firmware* ocupa el 37,6 % de la Flash y el 16,7 % de la RAM, que la suma de los peores tiempos de ejecución de las ocho tareas es de 463 µs (U ≈ 0,46) y que el modo de bajo consumo reduce la corriente del microcontrolador de 33 mA a 18 mA. El video de la sección 4.3 documenta el funcionamiento integrado del prototipo.
 
 Como posibles mejoras para una versión posterior se consideran el uso de un validador real de monedas o billetes, la incorporación de pagos digitales, un mecanismo de protección adicional para los datos de EEPROM y un gabinete mecánico con mayor capacidad.
 
