@@ -158,7 +158,7 @@ void app_update(void)
 
 			g_app_runtime_us += task_dta_list[index].LET;
 		}
-//		HAL_PWR_EnterSLEEPMode(0, PWR_SLEEPENTRY_WFI);
+
 
 		/* Protect shared resource */
 		__asm("CPSID i");	/* disable interrupts */
@@ -171,6 +171,7 @@ void app_update(void)
 		else
 		{
 			b_time_update_required = false;
+			HAL_PWR_EnterSLEEPMode(0, PWR_SLEEPENTRY_WFI);
 		}
 		__asm("CPSIE i");	/* enable interrupts */
 	}
